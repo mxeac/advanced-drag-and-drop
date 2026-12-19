@@ -1,16 +1,18 @@
 export const MODULE_ID = "advanced-drag-and-drop";
 export const DEFAULT_KEY = "KeyV";
+const TRANSFER_ENABLED = "transferEnabled";
 
-let held = false;
+let enabled = false;
+let changing = false;
 const listeners = new Set();
 
 export function isTransferHeld() {
-  return held;
+  return enabled;
 }
 
 export function setTransferHeld(value) {
-  if (held === value) return;
-  held = value;
+  if (enabled === value) return;
+  enabled = value;
   for (const listener of listeners) listener(value);
 }
 
@@ -20,35 +22,33 @@ export function onTransferChange(listener) {
 }
 
 export function registerTransferBinding() {
+  game.settings.register(MODULE_ID, TRANSFER_ENABLED, {
+    scope: "client",
+    config: false,
+    type: Boolean,
+    default: false,
+    onChange: value => setTransferHeld(value)
+  });
+  enabled = game.settings.get(MODULE_ID, TRANSFER_ENABLED);
+
   game.keybindings.register(MODULE_ID, "transferModifier", {
     name: "ADVANCED_DRAG_DROP.Controls.Name",
+    hint: "ADVANCED_DRAG_DROP.Controls.Hint",
     editable: [{key: DEFAULT_KEY}],
-    reservedModifiers: ["Shift"],
-    onDown: () => { setTransferHeld(true); return false; },
-    onUp: () => { setTransferHeld(false); return false; }
-  });
-}
-
-export function transferBindings() {
-  return game.keybindings.actions.has(`${MODULE_ID}.transferModifier`)
-    ? game.keybindings.get(MODULE_ID, "transferModifier") : [{key: DEFAULT_KEY}];
-}
-
-export function bindingMatches(keys, event = {}, bindings = transferBindings()) {
-  const modifiers = {
-    shift: event.shiftKey ?? (keys.has("ShiftLeft") || keys.has("ShiftRight")),
-    control: event.ctrlKey || event.metaKey || keys.has("ControlLeft") || keys.has("ControlRight")
-      || keys.has("MetaLeft") || keys.has("MetaRight"),
-    alt: event.altKey ?? (keys.has("AltLeft") || keys.has("AltRight")),
-    meta: event.metaKey ?? (keys.has("MetaLeft") || keys.has("MetaRight"))
-  };
-  return bindings.some(binding => {
-    if (!keys.has(binding.key)) return false;
-    const required = new Set((binding.modifiers ?? []).map(modifier => modifier.toLowerCase()));
-    const primary = binding.key.startsWith("Shift") ? "shift" : binding.key.startsWith("Alt") ? "alt"
-      : /^(Control|Meta|Os|OS)/.test(binding.key) ? "control" : null;
-    return [...required].every(modifier => modifiers[modifier])
-      && ["shift", "control", "alt"].every(modifier => !modifiers[modifier]
-        || modifier === "shift" || required.has(modifier) || modifier === primary);
+    onDown: () => {
+      if (changing) return true;
+      changing = true;
+      const next = !enabled;
+      game.settings.set(MODULE_ID, TRANSFER_ENABLED, next).then(() => {
+        const state = game.i18n.localize(`ADVANCED_DRAG_DROP.Controls.${next ? "On" : "Off"}`);
+        ui.notifications?.info(game.i18n.format("ADVANCED_DRAG_DROP.Controls.Toggled", {state}));
+      }).catch(error => {
+        console.error(`${MODULE_ID} | Transfer toggle failed.`, error);
+        ui.notifications?.error(error.message);
+      }).finally(() => {
+        changing = false;
+      });
+      return true;
+    }
   });
 }

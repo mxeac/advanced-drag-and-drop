@@ -1,5 +1,9 @@
 {
   "ADVANCED_DRAG_DROP.Controls.Name": "Transfer",
+  "ADVANCED_DRAG_DROP.Controls.Hint": "Press this key to toggle transfer mode.",
+  "ADVANCED_DRAG_DROP.Controls.On": "ON",
+  "ADVANCED_DRAG_DROP.Controls.Off": "OFF",
+  "ADVANCED_DRAG_DROP.Controls.Toggled": "Advanced Drag & Drop: Transfer {state}",
   "ADVANCED_DRAG_DROP.Move": "Move",
   "ADVANCED_DRAG_DROP.Invalid": "This selection cannot be transferred to that destination.",
   "ADVANCED_DRAG_DROP.Permission": "You must own the source and destination and have permission to create the transferred documents.",

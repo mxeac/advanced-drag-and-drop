@@ -1,6 +1,6 @@
 .advanced-drag-and-drop-preview {
   position: fixed;
-  z-index: 2147483647;
+  z-index: calc(var(--z-index-notification) + 1);
   pointer-events: none;
   width: 40px;
   height: 40px;

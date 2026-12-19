@@ -1,4 +1,4 @@
-import {bindingMatches, isTransferHeld, onTransferChange, setTransferHeld, transferBindings} from "./controls.mjs";
+import {isTransferHeld, onTransferChange} from "./controls.mjs";
 import {assert, isPhysicalItem, localize, report, sourceForToken, transfer} from "./transfers.mjs";
 import {installPlaceableTransferPreviews} from "./placeable-preview.mjs";
 
@@ -268,8 +268,6 @@ export function installDragBridge() {
   let suppressClick = false;
   let clickTimer;
   let stopped = false;
-  let bindingSignature = JSON.stringify(transferBindings());
-  const keys = new Set(game.keyboard.downKeys);
   const abort = new AbortController();
   const options = {capture: true, signal: abort.signal};
   const prototype = CONFIG.Token.objectClass.prototype;
@@ -299,15 +297,6 @@ export function installDragBridge() {
     if (!session?.native) return;
     session.data.cancelled = true;
     session.native.mouseInteractionManager.cancel();
-  };
-  const bindingChanged = () => {
-    const signature = JSON.stringify(transferBindings());
-    if (signature === bindingSignature) return false;
-    bindingSignature = signature;
-    cancel();
-    keys.clear();
-    setTransferHeld(false);
-    return true;
   };
   const preventClick = () => {
     suppressClick = true;
@@ -350,7 +339,8 @@ export function installDragBridge() {
         active.proxy = document.createElement("img");
         active.proxy.className = "advanced-drag-and-drop-preview";
         active.proxy.alt = "";
-        active.proxy.src = active.sources[0].item?.img ?? active.sources[0].actor?.img ?? "icons/svg/item-bag.svg";
+        active.proxy.src = active.sources[0].item?.img ?? active.sources[0].actor?.img
+          ?? CONFIG.Item.documentClass.DEFAULT_ICON;
         document.body.append(active.proxy);
       }
     }
@@ -427,7 +417,6 @@ export function installDragBridge() {
   });
   wrap("_onDragLeftDrop", function(original, event) {
     if (active?.native !== this) return original.call(this, event);
-    if (bindingChanged()) return true;
     const point = active.point;
     const element = document.elementFromPoint(point.clientX, point.clientY);
     const held = isTransferHeld();
@@ -484,7 +473,6 @@ export function installDragBridge() {
   document.addEventListener("pointermove", event => {
     // Foundry dispatches synthetic pointermoves from its last canvas event, which can be stale over sheets.
     if (active?.native && !event.isTrusted) return;
-    if (bindingChanged()) return;
     if (pending && !active && (event.buttons & 1)
       && Math.hypot(event.clientX - pending.point.clientX, event.clientY - pending.point.clientY) >= 8) {
       active = {sheet: true, sources: [pending.source], point: event};
@@ -498,7 +486,6 @@ export function installDragBridge() {
   }, options);
   document.addEventListener("pointerup", event => {
     pending = null;
-    if (bindingChanged()) return;
     if (!active || event.button !== 0) return;
     const element = document.elementFromPoint(event.clientX, event.clientY);
     const held = isTransferHeld();
@@ -512,18 +499,13 @@ export function installDragBridge() {
     else if (session.sheet) void nativeSheetDrop(session.sources[0], element, event).catch(report);
   }, options);
   const keyChange = event => {
-    if (bindingChanged()) return;
-    if (event.type === "keydown") keys.add(event.code);
-    else keys.delete(event.code);
     if (event.key === "Escape" && (active || pending)) {
       cancel();
-      setTransferHeld(false);
       return;
     }
     if (!active && event.target.closest?.("input,textarea,select,[contenteditable=true]")) return;
     if (active) active.point = {clientX: active.point.clientX, clientY: active.point.clientY,
       shiftKey: event.shiftKey, ctrlKey: event.ctrlKey, altKey: event.altKey, metaKey: event.metaKey};
-    setTransferHeld(bindingMatches(keys, event));
     refreshVisual();
     if (active && isTransferHeld()) event.preventDefault();
   };
@@ -536,15 +518,14 @@ export function installDragBridge() {
     suppressClick = false;
   }, options);
   document.addEventListener("contextmenu", () => { if (active) cancel(); }, options);
-  document.addEventListener("pointercancel", () => { cancel(); setTransferHeld(false); }, options);
-  window.addEventListener("blur", () => { keys.clear(); cancel(); setTransferHeld(false); }, {signal: abort.signal});
+  document.addEventListener("pointercancel", cancel, options);
+  window.addEventListener("blur", cancel, {signal: abort.signal});
   const off = onTransferChange(refreshVisual);
   const hook = Hooks.on("canvasTearDown", cancel);
   uninstall = () => {
     if (stopped) return;
     stopped = true;
     cancel();
-    setTransferHeld(false);
     off();
     abort.abort();
     clearTimeout(clickTimer);
